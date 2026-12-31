@@ -12,8 +12,8 @@ import { dateTime, isoDay, plural } from '@/lib/format';
 import { useCan } from '@/stores/auth.store';
 import type { Category, Movement, Page, StockRow } from '@/types';
 import { StockDialog } from './StockDialog';
+import { INVENTORY_TABS } from './tabs';
 
-const TABS = [{ to: '/inventory', label: 'Stock' }, { to: '/inventory/movements', label: 'Stock history' }];
 export const StockPage = () => {
   const { params, set } = useListParams();
   const can = useCan();
@@ -31,7 +31,7 @@ export const StockPage = () => {
   return (
     <>
       <PageHeader title="Inventory" text={query.data && plural(query.data.total, params.low ? 'stock alert' : 'tracked item')} />
-      <LinkTabs label="Inventory" tabs={TABS} />
+      <LinkTabs label="Inventory" tabs={INVENTORY_TABS} />
       <Filters>
         <SearchBox value={params.search} onChange={(search) => set({ search })} placeholder="Product, variant or SKU" />
         {categories.length > 0 && <Select aria-label="Category" value={params.category ?? ''} onChange={(e) => set({ category: e.target.value })}><option value="">All categories</option>{categories.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</Select>}
@@ -59,7 +59,7 @@ export const MovementsPage = () => {
   return (
     <>
       <PageHeader title="Inventory" text="Every change to stock, newest first." />
-      <LinkTabs label="Inventory" tabs={TABS} />
+      <LinkTabs label="Inventory" tabs={INVENTORY_TABS} />
       <Filters>
         <SearchBox value={params.search} onChange={(search) => set({ search })} placeholder="Product, SKU, order or reason" />
         <DateRange from={params.from} to={params.to} today={isoDay()} onChange={(r) => set({ from: r.from, to: r.to })} />

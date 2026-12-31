@@ -28,6 +28,8 @@ const ProductPage = page(() => import('@/features/products/ProductPage'), 'Produ
 const NewProductPage = page(() => import('@/features/products/ProductPage'), 'NewProductPage');
 const StockPage = page(() => import('@/features/inventory/InventoryPages'), 'StockPage');
 const MovementsPage = page(() => import('@/features/inventory/InventoryPages'), 'MovementsPage');
+const MaterialsPage = page(() => import('@/features/inventory/MaterialPages'), 'MaterialsPage');
+const MaterialHistoryPage = page(() => import('@/features/inventory/MaterialPages'), 'MaterialHistoryPage');
 const PaymentsPage = page(() => import('@/features/payments/PaymentsPage'), 'PaymentsPage');
 const ShipmentsPage = page(() => import('@/features/shipping/ShippingPages'), 'ShipmentsPage');
 const CouriersPage = page(() => import('@/features/shipping/ShippingPages'), 'CouriersPage');
@@ -97,7 +99,7 @@ const router = createBrowserRouter([
       { element: <Allow any={['customers.view']} />, children: [{ path: '/customers', element: <CustomersPage /> }, { path: '/customers/:id', element: <CustomerPage /> }] },
       { element: <Allow any={['products.view']} />, children: [{ path: '/products', element: <ProductsPage /> }, { path: '/products/categories', element: <CategoriesPage /> }, { path: '/products/:id', element: <ProductPage /> }] },
       { element: <Allow any={['products.manage']} />, children: [{ path: '/products/new', element: <NewProductPage /> }] },
-      { element: <Allow any={['inventory.view']} />, children: [{ path: '/inventory', element: <StockPage /> }, { path: '/inventory/movements', element: <MovementsPage /> }] },
+      { element: <Allow any={['inventory.view']} />, children: [{ path: '/inventory', element: <StockPage /> }, { path: '/inventory/movements', element: <MovementsPage /> }, { path: '/inventory/materials', element: <MaterialsPage /> }, { path: '/inventory/materials/history', element: <MaterialHistoryPage /> }] },
       { element: <Allow any={['payments.view']} />, children: [{ path: '/payments', element: <PaymentsPage /> }] },
       { element: <Allow any={['shipping.view']} />, children: [{ path: '/shipping', element: <ShipmentsPage /> }, { path: '/shipping/couriers', element: <CouriersPage /> }] },
       { element: <Allow any={LABEL_PERMISSIONS} />, children: [{ path: '/shipping/labels', element: <LabelsPage /> }] },

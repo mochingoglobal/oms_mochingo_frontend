@@ -9,7 +9,7 @@ export const AREAS: Area[] = [
   { key: 'payments', label: 'Payments', hint: 'See all payments and record new ones', permissions: ['payments.view', 'payments.create', 'orders.view', 'orders.view_amounts'] },
   { key: 'customers', label: 'Customers', hint: 'See, add and change customers', permissions: ['customers.view', 'customers.manage'] },
   { key: 'products', label: 'Products', hint: 'Add products, change names and prices', permissions: ['products.view', 'products.manage'] },
-  { key: 'stock', label: 'Stock', hint: 'See and change the stock, check returned goods', permissions: ['inventory.view', 'inventory.adjust'] },
+  { key: 'stock', label: 'Stock', hint: 'See and change the stock and raw materials, check returned goods', permissions: ['inventory.view', 'inventory.adjust'] },
   { key: 'dashboard', label: 'Dashboard', hint: 'The start page with order numbers, without sales amounts', permissions: ['dashboard.view'] },
   { key: 'reports', label: 'Reports and sales amounts', hint: 'All reports, total sales, what sales persons earn', permissions: ['reports.sales', 'reports.orders', 'reports.products', 'reports.shipping', 'reports.incentives', 'reports.export'] },
 ];

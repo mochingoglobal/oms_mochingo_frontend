@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { Button, Field, Problem, Textarea } from '@/components/ui/controls';
 import { Badge, Modal, Notice } from '@/components/ui/feedback';
+import { stockLines } from '@/features/products/stock';
 import { useSave } from '@/hooks/useApi';
 import { useChecked } from '@/hooks/useChecked';
 import { send } from '@/lib/api';
@@ -25,7 +26,7 @@ export const DeleteDialog = ({ order: o, onClose, onDeleted }: { order: OrderSum
   const asked = o.delete_request?.status === 'waiting' ? o.delete_request : null;
   const [reason, setReason] = useState('');
   const [restock, setRestock] = useState<'' | 'yes' | 'no'>('');
-  const askRestock = admin && ['deducted', 'awaiting_inspection'].includes(o.stock_state) && o.items.some((i) => i.track_stock);
+  const askRestock = admin && ['deducted', 'awaiting_inspection'].includes(o.stock_state) && stockLines(o.items).length > 0;
   const { errors, notice, submit, refuse } = useChecked({ reason, restock }, (v) => ({ reason: !admin && reasonProblem(v.reason), restock: askRestock && !v.restock && 'Choose one of the two' }));
   const remove = useSave(() => send<{ deleted: boolean }>('post', `/orders/${o._id}/delete`, { reason, ...(askRestock ? { restock: restock === 'yes' } : {}) }), {
     success: admin ? `${o.order_number} deleted` : 'Sent to the admin for approval', inlineError: true, onDone: (r) => { onClose(); if (r.deleted) onDeleted?.(); },

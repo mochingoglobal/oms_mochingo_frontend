@@ -32,9 +32,13 @@ export interface Variant {
   _id: string; sku: string; name: string; attributes: { name: string; value: string }[]; price: number; own_price: number | null; stock: number;
   low_stock_threshold: number; is_active: boolean; is_default: boolean; low: boolean;
 }
+/** What one piece of a product is made of: a raw material, or a variant of another product. */
+export interface Part { material: string | null; product: string | null; variant: string | null; name: string; variant_name: string; sku: string; unit: string; quantity: number }
 export interface Product {
   _id: string; name: string; sku: string; category: string; category_name: string; description: string; images: string[]; default_price: number; currency: string;
   product_type: 'physical' | 'digital' | 'service'; is_active: boolean; is_favourite: boolean; has_variants: boolean; track_stock: boolean; variants: Variant[]; total_stock: number; low_stock: boolean;
+  /** Not empty = made while packing an order. `can_make` is then how many the parts are enough for, otherwise null. */
+  parts: (Part & { stock: number })[]; can_make: number | null;
 }
 
 export interface FileInfo { id: string; name: string; mime: string; bytes: number }
@@ -47,6 +51,8 @@ export interface ItemLink { type: 'instagram' | 'google' | 'whatsapp' | 'faceboo
 export interface OrderItem {
   _id: string; product: string; variant: string; product_name: string; variant_name: string; sku: string; track_stock: boolean; quantity: number;
   unit_price?: number; line_total?: number; customisation: Customisation; files: string[]; links?: ItemLink[];
+  /** What was deducted for one piece instead of the product itself. Empty until the order is packed. */
+  parts?: Part[];
   /** Pieces in the parcel, and whether the rest is out of stock. Missing on orders from before this existed. */
   packed?: number; out_of_stock?: boolean;
 }
@@ -116,6 +122,12 @@ export interface StockRow {
 export interface Movement {
   _id: string; product_name: string; variant_name: string; sku: string; type: string; quantity: number; previous_stock: number; new_stock: number;
   order: string | null; order_number: string; employee_name: string; reason: string; created_at: string;
+}
+export interface Material { _id: string; name: string; unit: string; stock: number; low_stock_threshold: number; is_active: boolean; low: boolean }
+export interface MaterialMovement {
+  _id: string; material: string; material_name: string; unit: string; type: string; quantity: number; previous_stock: number; new_stock: number; supplier: string;
+  /** Left out for people who only look. */
+  cost?: number | null; currency: string; product: string | null; product_name: string; product_quantity: number | null; order: string | null; order_number: string; employee_name: string; reason: string; created_at: string;
 }
 export interface ActivityLog {
   _id: string; employee_name: string; action: string; entity_type: string; entity_id: string; entity_label: string; changes: Record<string, unknown>; at: string;

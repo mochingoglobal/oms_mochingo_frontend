@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Checkbox, Field, Input, Problem, Select, Textarea } from '@/components/ui/controls';
 import { Modal, Notice } from '@/components/ui/feedback';
+import { stockLines } from '@/features/products/stock';
 import { useGet, useSave } from '@/hooks/useApi';
 import { useChecked } from '@/hooks/useChecked';
 import { apiError, send } from '@/lib/api';
@@ -47,7 +48,7 @@ export const StatusDialog = ({ order, to, override = false, onClose }: Props) =>
   } });
   const error = save.error ? apiError(save.error) : null;
   const short = error?.code === 'INSUFFICIENT_STOCK' ? (error.data!.lines as Short[]) : null;
-  const askRestock = to === 'cancelled' && order.status === 'packed' && order.items.some((i) => i.track_stock);
+  const askRestock = to === 'cancelled' && order.status === 'packed' && stockLines(order.items).length > 0;
   const mayOversell = can('inventory.oversell');
   const dayField = shipping ? 'shipped_at' : 'delivered_at';
   const { errors, notice, submit, refuse } = useChecked({ courier, tracking_id: tracking, actual_expense: cost, tracking_url: url, [dayField]: day, expected_delivery_at: expected, restock, remarks, oversell, missing_packed: arrived }, () => ({

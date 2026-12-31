@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { FileUpload } from '@/components/shared';
 import { Button, Checkbox, controlClass, Field, IconButton, Input, Problem, Textarea } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/feedback';
+import { availableOf } from '@/features/products/stock';
 import { useGet } from '@/hooks/useApi';
 import { cn } from '@/lib/cn';
 import { linkProblem } from '@/lib/form';
@@ -73,7 +74,7 @@ export const rememberSold = (variants: string[]) => {
 /** A new line of the order, with one piece. A price of 0 means there is no fixed one: the box stays empty until somebody types it. */
 export const newLine = (p: Product, v: Variant, currency: string): ItemsValues['items'][number] => {
   const same = p.currency === currency && v.price > 0;
-  return { variant: v._id, product_name: p.name, variant_name: v.name, sku: v.sku, list_price: same ? v.price : null, stock: p.track_stock ? v.stock : null, quantity: 1, unit_price: same ? v.price : NaN, customisation: { ...emptyCustomisation }, links: linksFor(p.name), files: [] };
+  return { variant: v._id, product_name: p.name, variant_name: v.name, sku: v.sku, list_price: same ? v.price : null, stock: availableOf(p, v), quantity: 1, unit_price: same ? v.price : NaN, customisation: { ...emptyCustomisation }, links: linksFor(p.name), files: [] };
 };
 
 const SHOWN = 8;
@@ -106,6 +107,7 @@ const ProductPicker = ({ currency, items, onPick }: { currency: string; items: {
       </div>
       <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 2xl:grid-cols-4">
         {shown.map(({ p, v }) => {
+          const left = availableOf(p, v);
           const count = items.filter((i) => i.variant === v._id).reduce((n, i) => n + ok(i.quantity), 0);
           return (
             <li key={v._id}>
@@ -113,7 +115,7 @@ const ProductPicker = ({ currency, items, onPick }: { currency: string; items: {
                 <span className={cn('block leading-snug font-medium', count > 0 && 'pr-7')}>{p.is_favourite && <Star className="mr-1.5 mb-0.5 inline size-4 fill-ink" role="img" aria-label="Favourite" />}{p.name}{v.name && <span className="block text-sm font-normal text-muted">{v.name}</span>}</span>
                 <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
                   <span className={cn('num', p.currency === currency ? 'font-medium' : 'text-muted')}>{v.price ? money(v.price, p.currency) : 'Enter price'}</span>
-                  {p.track_stock && <span className={v.stock > 0 ? 'text-muted' : 'font-medium text-warn'}>{v.stock > 0 ? `${v.stock} left` : 'No stock'}</span>}
+                  {left !== null && <span className={left > 0 ? 'text-muted' : 'font-medium text-warn'}>{left > 0 ? `${left} left` : 'No stock'}</span>}
                 </span>
                 {count > 0 && <span className="num absolute top-2 right-2 grid h-6 min-w-6 place-items-center rounded-full bg-ink px-1.5 text-[13px] font-bold text-oat"><span className="sr-only">In this order: </span>{count}</span>}
               </button>

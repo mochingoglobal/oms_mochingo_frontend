@@ -10,6 +10,7 @@ import { BackLink } from '@/components/ui/data';
 import { Dropdown } from '@/components/ui/menu';
 import { AddressFields, addressSchema } from '@/features/customers/CustomerForm';
 import { PaymentDialog, ReverseDialog } from '@/features/payments/PaymentDialogs';
+import { stockLines } from '@/features/products/stock';
 import { LabelButtons } from '@/features/shipping/labels';
 import { ExpenseDialog, ShippingDialog } from '@/features/shipping/ShippingDialogs';
 import { useEmployees, useGet, useSave } from '@/hooks/useApi';
@@ -108,18 +109,15 @@ const NotesDialog = ({ order, onClose }: { order: Order; onClose: () => void }) 
 };
 /** Good pieces go back on the shelf, the rest is written off. */
 const InspectDialog = ({ order, onClose }: { order: Order; onClose: () => void }) => {
-  const lines = Object.values(order.items.filter((i) => i.track_stock).reduce<Record<string, { variant: string; name: string; quantity: number }>>((all, i) => {
-    all[i.variant] = { variant: i.variant, name: [i.product_name, i.variant_name].filter(Boolean).join(', '), quantity: (all[i.variant]?.quantity ?? 0) + i.quantity };
-    return all;
-  }, {}));
+  const lines = stockLines(order.items);
   const [good, setGood] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
-  const { errors, notice, submit, refuse } = useChecked({ lines: good, notes }, () => Object.fromEntries(lines.map((l) => [`lines.${l.variant}`, piecesProblem(good[l.variant] ?? '', 'Enter how many are fine, or 0') || (Number(good[l.variant]) > l.quantity && `Only ${l.quantity} in this order`)])));
-  const save = useSave(() => send('post', `/orders/${order._id}/inspect`, { lines: lines.map((l) => ({ variant: l.variant, restock: Number(good[l.variant]) })), notes }), { success: 'Inspection saved', inlineError: true, onDone: onClose });
+  const { errors, notice, submit, refuse } = useChecked({ lines: good, notes }, () => Object.fromEntries(lines.map((l) => [`lines.${l.id}`, piecesProblem(good[l.id] ?? '', 'Enter how many are fine, or 0') || (Number(good[l.id]) > l.quantity && `Only ${l.quantity} in this order`)])));
+  const save = useSave(() => send('post', `/orders/${order._id}/inspect`, { lines: lines.map((l) => ({ variant: l.id, restock: Number(good[l.id]) })), notes }), { success: 'Inspection saved', inlineError: true, onDone: onClose });
   return (
     <Modal title="Inspect goods" onClose={onClose} onSubmit={submit(() => save.mutate(undefined, { onError: refuse }))} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" busy={save.isPending}>Save inspection</Button></>}>
       <p className="text-soft">Enter how many pieces can be sold again. The rest is written off.</p>{notice && <Notice>{notice}</Notice>}
-      {lines.map((l) => <Field key={l.variant} label={`${l.name} (${l.quantity} in this order)`} error={errors[`lines.${l.variant}`]}>{(a) => <Input type="number" inputMode="numeric" min={0} max={l.quantity} placeholder={`0 to ${l.quantity}`} {...a} value={good[l.variant] ?? ''} onChange={(e) => setGood({ ...good, [l.variant]: e.target.value })} />}</Field>)}
+      {lines.map((l) => <Field key={l.id} label={`${l.name} (${l.quantity} in this order)`} error={errors[`lines.${l.id}`]}>{(a) => <Input type="number" inputMode="numeric" min={0} max={l.quantity} placeholder={`0 to ${l.quantity}`} {...a} value={good[l.id] ?? ''} onChange={(e) => setGood({ ...good, [l.id]: e.target.value })} />}</Field>)}
       <Field label="Notes" optional error={errors.notes}>{(a) => <Textarea rows={2} {...a} maxLength={400} value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
     </Modal>
   );

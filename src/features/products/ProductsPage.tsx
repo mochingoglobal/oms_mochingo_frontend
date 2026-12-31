@@ -9,6 +9,7 @@ import { useListParams } from '@/hooks/useListParams';
 import { money, plural } from '@/lib/format';
 import { useCan } from '@/stores/auth.store';
 import type { Category, Page, Product } from '@/types';
+import { BulkAddButton } from './BulkAdd';
 import { Favourite } from './Favourite';
 
 export const PRODUCT_TYPES: Record<Product['product_type'], string> = { physical: 'Physical', digital: 'Digital', service: 'Service' };
@@ -30,7 +31,7 @@ const columns: Column<Product>[] = [
   { header: 'SKU', sort: 'sku', mobile: 'line', cell: (p) => <span className="num text-soft">{p.sku}</span> },
   { header: 'Category', mobile: 'line', cell: (p) => p.category_name },
   { header: 'Price', sort: 'price', right: true, mobile: 'side', cell: priceText },
-  { header: 'Stock', right: true, cell: (p) => (p.track_stock ? <span className={p.low_stock ? 'font-medium text-warn' : ''}>{p.total_stock}{p.low_stock && ' (low)'}</span> : <span className="text-muted">Not tracked</span>) },
+  { header: 'Stock', right: true, cell: (p) => (p.can_make !== null ? <span className={p.can_make ? '' : 'font-medium text-warn'}>{p.can_make} can be made</span> : p.track_stock ? <span className={p.low_stock ? 'font-medium text-warn' : ''}>{p.total_stock}{p.low_stock && ' (low)'}</span> : <span className="text-muted">Not tracked</span>) },
   { header: 'Status', mobile: 'line', skip: (p) => p.is_active, cell: (p) => <Badge tone={p.is_active ? 'good' : 'plain'}>{p.is_active ? 'Active' : 'Inactive'}</Badge> },
 ];
 
@@ -43,7 +44,7 @@ export const ProductsPage = () => {
   const manage = can('products.manage');
   return (
     <>
-      <PageHeader title="Products" text={query.data && plural(query.data.total, 'product')}>{manage && <Link to="/products/new" className={buttonClass()}><Plus className="size-4" />Add product</Link>}</PageHeader>
+      <PageHeader title="Products" text={query.data && plural(query.data.total, 'product')}>{manage && <><BulkAddButton /><Link to="/products/new" className={buttonClass()}><Plus className="size-4" />Add product</Link></>}</PageHeader>
       <LinkTabs label="Products" tabs={PRODUCT_TABS} />
       <Filters>
         <SearchBox value={params.search} onChange={(search) => set({ search })} placeholder="Name or SKU" />

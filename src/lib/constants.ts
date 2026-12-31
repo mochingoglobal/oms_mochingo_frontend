@@ -32,6 +32,11 @@ export const MOVEMENTS: Record<string, string> = {
   initial: 'Initial stock', addition: 'Stock added', adjustment: 'Adjustment', order_packed: 'Order packed', pack_reverted: 'Packing undone',
   cancel_restock: 'Cancelled, put back', return_restock: 'Return, put back', write_off: 'Written off',
 };
+export const MATERIAL_MOVEMENTS: Record<string, string> = {
+  purchase: 'Purchased', used: 'Used', adjustment: 'Counted', initial: 'Initial stock',
+  // Materials that are parts of an ordered product.
+  order_packed: MOVEMENTS.order_packed, pack_reverted: MOVEMENTS.pack_reverted, cancel_restock: MOVEMENTS.cancel_restock, return_restock: MOVEMENTS.return_restock, write_off: MOVEMENTS.write_off,
+};
 export type { Tone };
 
 /** Dial codes for the number picker. India first, then the markets Mochingo ships to most, then the rest by name. */

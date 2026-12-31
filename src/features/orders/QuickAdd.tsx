@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { useWatch, type UseFormReturn } from 'react-hook-form';
 import { Button, IconButton, Textarea } from '@/components/ui/controls';
 import { Modal } from '@/components/ui/feedback';
+import { allProducts } from '@/features/products/all-products';
 import { get } from '@/lib/api';
 import { NO_POSTAL_CODE } from '@/lib/constants';
 import { major, minor, money, plural } from '@/lib/format';
 import { toast } from '@/stores/toast.store';
 import { useCan } from '@/stores/auth.store';
-import type { Customer, OrderSource, Page, Product, SalesPerson } from '@/types';
+import type { Customer, OrderSource, SalesPerson } from '@/types';
 import { emptyPerson, type NewOrderValues } from './new-order';
 import { LINK_LABELS, linksFor } from './link-types';
 import { newLine, totals } from './order-form';
@@ -16,15 +17,6 @@ import { ORDER_EXAMPLE, ORDER_FORMAT, readOrder } from './read-order';
 
 /** What came out of a message, shown above the form until it is saved or closed. */
 export interface Filled { total: number | null; notes: string[] }
-
-const allProducts = async () => {
-  const found: Product[] = [];
-  for (let page = 1; ; page++) {
-    const { items, total } = await get<Page<Product>>('/products', { active: true, limit: 100, page });
-    found.push(...items);
-    if (!items.length || found.length >= total) return found;
-  }
-};
 
 /** Fills the whole form from one message. Nothing is saved: the employee looks at the form and presses Save order. */
 export const useQuickAdd = (form: UseFormReturn<NewOrderValues>, pickCustomer: (c: Customer | null) => void) => {
@@ -37,7 +29,7 @@ export const useQuickAdd = (form: UseFormReturn<NewOrderValues>, pickCustomer: (
   const read = async (message: string) => {
     setBusy(true);
     try {
-      const [products, sellers, sources] = await Promise.all([allProducts(), get<SalesPerson[]>('/sales-persons'), get<OrderSource[]>('/order-sources')]);
+      const [products, sellers, sources] = await Promise.all([allProducts({ active: true }), get<SalesPerson[]>('/sales-persons'), get<OrderSource[]>('/order-sources')]);
       const found = readOrder(message, products.flatMap((p) => p.variants.filter((v) => v.is_active).map((v) => ({ p, v }))), sellers, sources);
       const { customer: c } = found;
       const person = Boolean(c.whatsapp || c.name || c.address);
