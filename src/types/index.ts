@@ -27,6 +27,8 @@ export interface Customer extends Address {
   totals?: CustomerTotals[]; order_count?: number;
 }
 
+/** What is deleted together with a customer. `goods_out`: some of it has left the stock. */
+export interface CustomerUses { orders: number; unfinished: number; goods_out: boolean }
 export interface Category { _id: string; name: string; description: string; is_active: boolean; product_count: number }
 export interface Variant {
   _id: string; sku: string; name: string; attributes: { name: string; value: string }[]; price: number; own_price: number | null; stock: number;

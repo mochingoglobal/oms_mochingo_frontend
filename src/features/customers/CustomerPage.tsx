@@ -1,4 +1,4 @@
-import { MessageCircle, Pencil, Plus } from 'lucide-react';
+import { MessageCircle, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AddressText, Avatar } from '@/components/shared';
@@ -9,9 +9,10 @@ import { orderColumns } from '@/features/orders/OrdersPage';
 import { useGet } from '@/hooks/useApi';
 import { useListParams } from '@/hooks/useListParams';
 import { date, money, plural } from '@/lib/format';
-import { useCan } from '@/stores/auth.store';
+import { useAuth, useCan } from '@/stores/auth.store';
 import type { Customer, OrderSummary, Page } from '@/types';
 import { CustomerForm } from './CustomerForm';
+import { DeleteCustomerDialog } from './DeleteCustomer';
 
 export const CustomerPage = () => {
   const { id } = useParams();
@@ -19,6 +20,8 @@ export const CustomerPage = () => {
   const can = useCan();
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const admin = useAuth((s) => s.user?.role === 'admin');
   const { data: c, error, refetch } = useGet<Customer>(`/customers/${id}`);
   const orders = useGet<Page<OrderSummary>>('/orders', { customer: id, limit: 10, page: params.page, sort: params.sort }, { enabled: can('orders.view') });
   if (error) return <ErrorState error={error} retry={refetch} />;
@@ -29,6 +32,7 @@ export const CustomerPage = () => {
       <PageHeader back={{ to: '/customers', label: 'Customers' }} title={c.name} text={`${c.type === 'business' ? 'Business' : 'Individual'} customer since ${date(c.created_at)}`}>
         <a className={buttonClass('secondary')} href={`https://wa.me/${c.whatsapp.slice(1)}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />WhatsApp</a>
         {can('customers.manage') && <Button variant="secondary" onClick={() => setEditing(true)}><Pencil className="size-4" />Edit</Button>}
+        {admin && <Button variant="secondary" className="text-bad" onClick={() => setDeleting(true)}><Trash2 className="size-4" />Delete</Button>}
         {can('orders.create') && amounts && <Link className={buttonClass()} to={`/orders/new?customer=${c._id}`}><Plus className="size-4" />New order</Link>}
       </PageHeader>
       <div className="mb-5 grid items-start gap-5 lg:grid-cols-3 [&>*]:min-w-0">
@@ -49,6 +53,7 @@ export const CustomerPage = () => {
       </div>
       {can('orders.view') && <><h2 className="mt-8 mb-4 text-xl font-bold tracking-tight">{plural(c.order_count ?? 0, 'order')}</h2>
         <DataTable query={orders} columns={orderColumns(amounts).filter((x) => x.header !== 'Customer')} rowKey={(o) => o._id} onRow={(o) => navigate(`/orders/${o._id}`)} sort={params.sort ?? '-order_date'} onSort={(sort) => set({ sort })} onPage={(p) => set({ page: String(p) })} empty={<Empty title="No orders yet" />} /></>}
+      {deleting && <DeleteCustomerDialog customer={c} onClose={() => setDeleting(false)} onDeleted={() => navigate('/customers', { replace: true })} />}
       {editing && <CustomerForm customer={c} onClose={() => setEditing(false)} />}
     </>
   );
