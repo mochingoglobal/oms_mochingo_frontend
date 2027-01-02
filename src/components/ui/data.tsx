@@ -31,18 +31,21 @@ interface TableProps<T> {
   onSort?: (sort: string) => void;
   onPage?: (page: number) => void;
   footer?: ReactNode;
+  /** Inside a card that is already there. */
+  bare?: boolean;
 }
 
 /** One list component for the whole app: a table where there is room for one, cards where there is not, with every loading, empty and error state. */
-export function DataTable<T>({ query, columns, rowKey, empty, onRow, sort, onSort, onPage, footer }: TableProps<T>) {
+export function DataTable<T>({ query, columns, rowKey, empty, onRow, sort, onSort, onPage, footer, bare }: TableProps<T>) {
   const { data, error, isLoading } = query;
-  if (error && !data) return <Card flush><ErrorState error={error} retry={() => query.refetch()} /></Card>;
-  if (isLoading || !data) return <Card flush><div className="space-y-3 p-5" role="status" aria-label="Loading">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-9" />)}</div></Card>;
-  if (!data.items.length) return <Card flush>{empty}{footer}</Card>;
+  const shell = bare ? 'rounded-none border-0 shadow-none' : undefined;
+  if (error && !data) return <Card flush className={shell}><ErrorState error={error} retry={() => query.refetch()} /></Card>;
+  if (isLoading || !data) return <Card flush className={shell}><div className="space-y-3 p-5" role="status" aria-label="Loading">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-9" />)}</div></Card>;
+  if (!data.items.length) return <Card flush className={shell}>{empty}{footer}</Card>;
   const title = columns.find((c) => c.mobile === 'title') ?? columns[0];
   const slot = (row: T, ...names: Column<T>['mobile'][]) => columns.filter((c) => c !== title && names.includes(c.mobile) && !c.skip?.(row));
   return (
-    <Card flush className={cn('@container overflow-hidden transition-opacity', query.isPlaceholderData && 'opacity-60')}>
+    <Card flush className={cn('@container overflow-hidden transition-opacity', query.isPlaceholderData && 'opacity-60', shell)}>
       <div className="hidden overflow-x-auto @3xl:block">
         <table className="w-full text-left">
           <thead className="border-b border-line text-[13px] text-muted">
