@@ -12,7 +12,7 @@ import { PAYMENT_STATUS, STATUS, STATUS_KEYS, statusOf } from '@/lib/constants';
 import { date, isoDay, money, plural } from '@/lib/format';
 import { useAuth, useCan } from '@/stores/auth.store';
 import type { OrderStatus, OrderSummary, Page } from '@/types';
-import { CustomisationView } from './CustomisationView';
+import { CUSTOM_FIELDS, CustomisationView } from './CustomisationView';
 import { DeleteMark } from './DeleteOrder';
 import { ItemLinks } from './links';
 import { ItemPacking, missingItems, PartlyPackedMark } from './packing';
@@ -32,6 +32,17 @@ export const orderColumns = (amounts: boolean): Column<OrderSummary>[] => [
   ] : []),
   { header: 'Assigned to', skip: (o) => !o.assigned_to_name, cell: (o) => o.assigned_to_name || <span className="text-muted">Nobody</span> },
 ];
+
+/** For custom orders: what has to be made, instead of only the product names. */
+const toMake: Column<OrderSummary> = {
+  header: 'What to make', mobile: 'sub', cell: (o) => (
+    <span className="block max-w-96 space-y-1.5">{o.items.map((i) => {
+      const details = i.customisation.required ? CUSTOM_FIELDS.map((f) => i.customisation[f.key]).filter(Boolean).join(' · ') || 'No details entered yet' : '';
+      return <span key={i._id} className="block"><span className="font-medium">{i.quantity} × {[i.product_name, i.variant_name].filter(Boolean).join(', ')}</span>{details && <span className="line-clamp-3 text-sm break-words text-muted">{details}</span>}</span>;
+    })}</span>
+  ),
+};
+const customColumns = (amounts: boolean) => orderColumns(amounts).map((c) => (c.header === 'Items' ? toMake : c));
 
 /** Large touch-friendly cards with everything needed at the packing table. */
 const PackingCards = ({ params, onPage }: { params: Record<string, string>; onPage: (p: number) => void }) => {
@@ -81,6 +92,7 @@ export const OrdersPage = () => {
   const packing = params.queue === 'to_pack';
   const delayed = params.queue === 'delayed';
   const unfinished = params.queue === 'incomplete';
+  const custom = params.queue === 'custom' || params.queue === 'to_customise';
   const sort = params.sort ?? (delayed ? 'order_date' : '-order_date');
   const query = useGet<Page<OrderSummary>>('/orders', { limit: 20, sort, ...params }, { enabled: !packing && !unfinished });
   const employees = useEmployees(can('orders.assign'));
@@ -88,13 +100,13 @@ export const OrdersPage = () => {
   const sources = useOrderSources(amounts && !packing) ?? [];
   const notices = useNotices();
   const tabs = [
-    ['', 'All orders'], ...(can('orders.create') && amounts ? [['incomplete', 'Incomplete']] : []), ...(settings?.delayed_after_days ? [['delayed', 'Delayed']] : []), ...(can('orders.view_all') ? [['to_customise', 'To customise']] : []), ['to_pack', 'To pack'], ['waiting_stock', 'Out of stock'], ['to_ship', 'To ship'], ['to_pickup', 'To pick up'], ...(can('inventory.adjust') ? [['to_inspect', 'To inspect']] : []), ...(admin ? [['to_delete', 'To delete']] : []),
+    ['', 'All orders'], ...(can('orders.create') && amounts ? [['incomplete', 'Incomplete']] : []), ...(settings?.delayed_after_days ? [['delayed', 'Delayed']] : []), ...(can('orders.view_all') ? [['custom', 'Custom orders'], ['to_customise', 'To customise']] : []), ['to_pack', 'To pack'], ['waiting_stock', 'Out of stock'], ['to_ship', 'To ship'], ['to_pickup', 'To pick up'], ...(can('inventory.adjust') ? [['to_inspect', 'To inspect']] : []), ...(admin ? [['to_delete', 'To delete']] : []),
   ].map(([queue, label]) => ({ to: queue ? `/orders?queue=${queue}` : '/orders', label, active: (params.queue ?? '') === queue, count: notices.find((n) => n.key === (queue === 'to_inspect' ? 'inspect' : queue))?.count }));
   const { page: _page, sort: _sort, queue: _queue, ...active } = params;
   const clear = () => set(Object.fromEntries(Object.keys(active).map((k) => [k, ''])));
   return (
     <>
-      <PageHeader title="Orders" text={unfinished ? 'Saved to finish later. They count as orders once they are finished.' : packing ? 'Oldest orders first.' : delayed ? `No status change for ${plural(settings?.delayed_after_days ?? 3, 'day')} or more. Oldest orders first.` : params.queue === 'waiting_stock' ? 'Partly packed orders that wait for a product.' : params.queue === 'to_delete' ? 'Staff asked to delete these. Open one to approve it or keep the order.' : params.queue === 'to_pickup' ? 'Ready at the office. The customer comes to get them.' : query.data && plural(query.data.total, 'order')}></PageHeader>
+      <PageHeader title="Orders" text={unfinished ? 'Saved to finish later. They count as orders once they are finished.' : packing ? 'Oldest orders first.' : delayed ? `No status change for ${plural(settings?.delayed_after_days ?? 3, 'day')} or more. Oldest orders first.` : params.queue === 'custom' ? 'Everything made for one customer, from new to delivered.' : params.queue === 'to_customise' ? 'Custom orders that still have to be made.' : params.queue === 'waiting_stock' ? 'Partly packed orders that wait for a product.' : params.queue === 'to_delete' ? 'Staff asked to delete these. Open one to approve it or keep the order.' : params.queue === 'to_pickup' ? 'Ready at the office. The customer comes to get them.' : query.data && plural(query.data.total, 'order')}></PageHeader>
       <LinkTabs label="Work lists" tabs={tabs} />
       {unfinished ? <Unfinished /> : <>
       <Filters>
@@ -107,13 +119,13 @@ export const OrdersPage = () => {
           {amounts && persons.length > 0 && <Select aria-label="Sales person" value={params.sales_person ?? ''} onChange={(e) => set({ sales_person: e.target.value })}><option value="">Any sales person</option><option value="none">No sales person</option>{persons.map((x) => <option key={x._id} value={x._id}>{x.name}</option>)}</Select>}
           {amounts && sources.length > 0 && <Select aria-label="Order source" value={params.source ?? ''} onChange={(e) => set({ source: e.target.value })}><option value="">Any source</option><option value="none">No source</option>{sources.map((x) => <option key={x._id} value={x._id}>{x.name}</option>)}</Select>}
         </>}
-        <Select aria-label="Order type" value={params.is_custom ?? ''} onChange={(e) => set({ is_custom: e.target.value })}><option value="">All types</option><option value="true">Custom</option><option value="false">Standard</option></Select>
+        {!custom && <Select aria-label="Order type" value={params.is_custom ?? ''} onChange={(e) => set({ is_custom: e.target.value })}><option value="">All types</option><option value="true">Custom</option><option value="false">Standard</option></Select>}
         {params.queue !== 'to_ship' && params.queue !== 'to_pickup' && <Select aria-label="Courier or pickup" value={params.pickup ?? ''} onChange={(e) => set({ pickup: e.target.value })}><option value="">Courier and pickup</option><option value="false">Courier only</option><option value="true">Office pickup only</option></Select>}
         <Select aria-label="Assigned to" value={params.assigned_to ?? ''} onChange={(e) => set({ assigned_to: e.target.value })}><option value="">Anyone</option><option value="me">Assigned to me</option><option value="none">Not assigned</option>{employees.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>
       </Filters>
       {packing ? <PackingCards params={params} onPage={(p) => set({ page: String(p) })} /> : (
-        <DataTable query={query} columns={orderColumns(amounts)} rowKey={(o) => o._id} onRow={(o) => navigate(`/orders/${o._id}`)} sort={sort} onSort={(sort) => set({ sort })} onPage={(p) => set({ page: String(p) })}
-          empty={<NothingFound filtered={Object.keys(active).length > 0} onClear={clear} icon={ShoppingBag} title={delayed ? 'No delayed orders' : params.queue ? 'This list is empty' : 'No orders yet'} text={delayed ? 'Every open order is moving along.' : params.queue === 'waiting_stock' ? 'No order is waiting for a product.' : params.queue === 'to_delete' ? 'Nobody is asking to delete an order.' : params.queue === 'to_pickup' ? 'Orders appear here when they are packed and the customer picks them up.' : params.queue ? 'Orders appear here when they reach this step.' : 'Create the first order to get started.'} />} />
+        <DataTable query={query} columns={custom ? customColumns(amounts) : orderColumns(amounts)} rowKey={(o) => o._id} onRow={(o) => navigate(`/orders/${o._id}`)} sort={sort} onSort={(sort) => set({ sort })} onPage={(p) => set({ page: String(p) })}
+          empty={<NothingFound filtered={Object.keys(active).length > 0} onClear={clear} icon={ShoppingBag} title={delayed ? 'No delayed orders' : params.queue ? 'This list is empty' : 'No orders yet'} text={delayed ? 'Every open order is moving along.' : params.queue === 'waiting_stock' ? 'No order is waiting for a product.' : params.queue === 'custom' ? 'Orders with a custom product or customisation appear here.' : params.queue === 'to_delete' ? 'Nobody is asking to delete an order.' : params.queue === 'to_pickup' ? 'Orders appear here when they are packed and the customer picks them up.' : params.queue ? 'Orders appear here when they reach this step.' : 'Create the first order to get started.'} />} />
       )}
       </>}
     </>

@@ -18,8 +18,8 @@ import { useChecked } from '@/hooks/useChecked';
 import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { METHODS, statusOf } from '@/lib/constants';
-import { amountProblem, piecesProblem, refuse as refuseForm, showFirstProblem } from '@/lib/form';
-import { date, dateTime, money, words } from '@/lib/format';
+import { amountProblem, dayProblem, piecesProblem, refuse as refuseForm, showFirstProblem } from '@/lib/form';
+import { date, dateTime, isoDay, money, words } from '@/lib/format';
 import { useCan } from '@/stores/auth.store';
 import { useShippedMessage } from '@/stores/message.store';
 import type { ActivityLog, Order, OrderStatus, Payment } from '@/types';
@@ -101,6 +101,19 @@ const AddressDialog = ({ order, courier, onClose, onCharged }: { order: Order; c
     </Modal>
   );
 };
+/** For an order that is entered later than the customer placed it. Lists and reports go by this day. */
+const DateDialog = ({ order, onClose }: { order: Order; onClose: () => void }) => {
+  const was = isoDay(order.order_date);
+  const [day, setDay] = useState(was);
+  const save = useSave(() => send('patch', `/orders/${order._id}`, { order_date: day }), { success: 'Order date changed', inlineError: true, onDone: onClose });
+  const { errors, notice, submit, refuse } = useChecked({ order_date: day }, (v) => ({ order_date: dayProblem(v.order_date) }));
+  return (
+    <Modal title="Order date" size="sm" onClose={onClose} onSubmit={submit(() => { if (day === was) onClose(); else save.mutate(undefined, { onError: refuse }); })} footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" busy={save.isPending}>Save date</Button></>}>
+      {notice && <Notice>{notice}</Notice>}
+      <Field label="The day the customer ordered" error={errors.order_date} hint="Reports count the order on this day. Payment dates stay as they are.">{(a) => <Input type="date" max={isoDay()} {...a} value={day} onChange={(e) => setDay(e.target.value)} />}</Field>
+    </Modal>
+  );
+};
 const NotesDialog = ({ order, onClose }: { order: Order; onClose: () => void }) => {
   const [text, setText] = useState(order.internal_notes ?? '');
   const save = useSave(() => send('patch', `/orders/${order._id}`, { internal_notes: text }), { success: 'Notes saved', inlineError: true, onDone: onClose });
@@ -165,7 +178,7 @@ const History = ({ order }: { order: Order }) => {
   );
 };
 
-type Dialog = { kind: 'status'; to: OrderStatus; override?: boolean } | { kind: 'pay'; charged?: Order } | { kind: 'address'; courier?: boolean } | { kind: 'notes' | 'inspect' | 'shipping' | 'expense' | 'delete' } | { kind: 'correct' | 'reverse'; payment: Payment };
+type Dialog = { kind: 'status'; to: OrderStatus; override?: boolean } | { kind: 'pay'; charged?: Order } | { kind: 'address'; courier?: boolean } | { kind: 'date' | 'notes' | 'inspect' | 'shipping' | 'expense' | 'delete' } | { kind: 'correct' | 'reverse'; payment: Payment };
 export const OrderPage = () => {
   const { id } = useParams();
   const can = useCan();
@@ -192,7 +205,7 @@ export const OrderPage = () => {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2"><h1 className="num display text-[32px] sm:text-[36px]">{o.order_number}</h1>{o.is_custom && <CustomMark />}{o.pickup && <PickupMark />}{amounts && <PaymentBadge status={o.payment_status!} />}</div>
-          <p className="mt-2 text-muted">For <strong className="font-medium text-ink">{o.customer_snapshot.name}</strong>, ordered {date(o.order_date)}, created by {o.created_by_name}</p>
+          <p className="mt-2 text-muted">For <strong className="font-medium text-ink">{o.customer_snapshot.name}</strong>, ordered {o.editable.sales ? <button type="button" aria-label={`Change the order date, ${date(o.order_date)}`} onClick={() => setDialog({ kind: 'date' })} className="inline-flex items-center gap-1.5 rounded font-medium text-ink underline decoration-edge underline-offset-4 hover:decoration-ink max-sm:py-1">{date(o.order_date)}<Pencil className="size-3.5" aria-hidden /></button> : date(o.order_date)}, created by {o.created_by_name}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {can('orders.edit') && amounts && o.editable.items && <Link to={`/orders/${o._id}/edit`} className={buttonClass('secondary')}><Pencil className="size-4" />Edit order</Link>}
@@ -305,6 +318,7 @@ export const OrderPage = () => {
       {dialog?.kind === 'correct' && <PaymentDialog payment={dialog.payment} onClose={close} />}
       {dialog?.kind === 'reverse' && <ReverseDialog payment={dialog.payment} onClose={close} />}
       {dialog?.kind === 'address' && <AddressDialog order={o} courier={dialog.courier} onClose={close} onCharged={(charged) => can('payments.create') && setDialog({ kind: 'pay', charged })} />}
+      {dialog?.kind === 'date' && <DateDialog order={o} onClose={close} />}
       {dialog?.kind === 'notes' && <NotesDialog order={o} onClose={close} />}
       {dialog?.kind === 'delete' && <DeleteDialog order={o} onClose={close} onDeleted={() => navigate('/orders', { replace: true })} />}
       {dialog?.kind === 'inspect' && <InspectDialog order={o} onClose={close} />}

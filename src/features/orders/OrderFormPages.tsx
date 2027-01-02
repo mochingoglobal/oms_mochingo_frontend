@@ -318,7 +318,7 @@ const EditOrder = ({ order }: { order: Order }) => {
     resolver: zodResolver(editItemsSchema),
     defaultValues: {
       currency: order.currency, final_product_amount: order.discount ? order.final_product_amount! : null, shipping_charged: order.shipping_charged!,
-      items: order.items.map((i) => ({ line_id: i._id, variant: i.variant, product_name: i.product_name, variant_name: i.variant_name, sku: i.sku, list_price: null, stock: null, quantity: i.quantity, unit_price: i.unit_price!, customisation: { ...i.customisation, qr_url: '', instagram_url: '', google_review_url: '' }, links: linksOf(i), files: order.files.filter((f) => i.files.includes(f.id)) })),
+      items: order.items.map((i) => ({ line_id: i._id, variant: i.variant, product_name: i.product_name, variant_name: i.variant_name, sku: i.sku, list_price: null, stock: null, made_to_order: i.made_to_order ?? false, quantity: i.quantity, unit_price: i.unit_price!, customisation: { ...i.customisation, qr_url: '', instagram_url: '', google_review_url: '' }, links: linksOf(i), files: order.files.filter((f) => i.files.includes(f.id)) })),
     },
   });
   const save = useSave((v: ItemsValues) => send<Order>('patch', `/orders/${order._id}`, { items: toApiItems(v.items), final_product_amount: v.final_product_amount, shipping_charged: v.shipping_charged }), { inlineError: true, success: 'Order updated', onDone: () => setSaved(true) });

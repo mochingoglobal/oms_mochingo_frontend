@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
-import { FileUpload, SecureImage } from '@/components/shared';
+import { CustomMark, FileUpload, SecureImage } from '@/components/shared';
 import { Button, Checkbox, Field, IconButton, Input, Problem, Select, Textarea } from '@/components/ui/controls';
 import { PageHeader } from '@/components/ui/data';
 import { Badge, Card, Confirm, ErrorState, Notice, Skeleton } from '@/components/ui/feedback';
@@ -26,12 +26,16 @@ import { VariantForm, type VariantInput } from './VariantForm';
 const count = (message: string) => z.number({ error: message }).int('Whole pieces only').min(0, 'Cannot be less than zero').max(10_000_000, 'This number is too large');
 /** A field that is not on screen never stops the form. */
 const unseen = z.number().or(z.nan());
-const schemaFor = (limit: boolean, opening: boolean) => z.object({
+const schemaFor = (limit: boolean, opening: boolean, custom: boolean) => z.object({
   name: z.string().trim().min(2, 'Enter the product name').max(160, 'At most 160 characters'),
   sku: z.string().trim().toUpperCase().regex(/^([A-Z0-9][A-Z0-9._/-]*)?$/, 'Letters, numbers and - _ . / only').max(60, 'At most 60 characters'),
   category: z.string().min(1, 'Choose a category'),
   description: z.string().max(4000, 'At most 4000 characters'),
-  default_price: z.number({ error: 'Enter a price' }).min(0, 'Cannot be less than zero').max(1e9, 'This price is too large'),
+  // A custom product gets its price on each order, so this one may stay empty.
+  default_price: unseen.superRefine((n, ctx) => {
+    const message = Number.isNaN(n) ? (custom ? '' : 'Enter a price') : n < 0 ? 'Cannot be less than zero' : n > 1e9 ? 'This price is too large' : '';
+    if (message) ctx.addIssue({ code: 'custom', message });
+  }),
   currency: z.string(), product_type: z.enum(['physical', 'digital', 'service']), is_active: z.boolean(), is_favourite: z.boolean(), track_stock: z.boolean(),
   low_stock_threshold: limit ? count('Enter a number, or 0') : unseen, initial_stock: opening ? count('Enter a number, or 0') : unseen,
 });
@@ -49,19 +53,22 @@ const ProductForm = ({ product, settings, onSaved, onCancel }: { product?: Produ
   const [variantProblems, setVariantProblems] = useState<Record<number, string>>({});
   const [tracked, setTracked] = useState(product?.track_stock ?? true);
   const [made, setMade] = useState(Boolean(product?.parts.length));
+  const [custom, setCustom] = useState(product?.made_to_order ?? false);
   const [parts, setParts] = useState(() => partRows(product));
   const simple = product ? !product.has_variants : !variants.length;
+  const counted = tracked && !made && !custom && simple;
   const form = useForm<Values>({
-    resolver: zodResolver(schemaFor(tracked && !made && simple, tracked && !made && simple && !product)),
+    resolver: zodResolver(schemaFor(counted, counted && !product, custom)),
     defaultValues: product
-      ? { name: product.name, sku: product.sku, category: product.category, description: product.description, default_price: product.default_price, currency: product.currency, product_type: product.product_type, is_active: product.is_active, is_favourite: product.is_favourite, track_stock: product.track_stock, low_stock_threshold: product.variants[0]?.low_stock_threshold ?? 0, initial_stock: 0 }
+      ? { name: product.name, sku: product.sku, category: product.category, description: product.description, default_price: product.made_to_order && !product.default_price ? NaN : product.default_price, currency: product.currency, product_type: product.product_type, is_active: product.is_active, is_favourite: product.is_favourite, track_stock: product.track_stock, low_stock_threshold: product.variants[0]?.low_stock_threshold ?? 0, initial_stock: 0 }
       : { name: '', sku: '', category: '', description: '', default_price: NaN, currency: settings.default_currency, product_type: 'physical', is_active: true, is_favourite: false, track_stock: true, low_stock_threshold: settings.default_low_stock_threshold, initial_stock: 0 },
   });
   const { register, setValue, control, formState: { errors } } = form;
   const [ticked, currency, price, opening, type] = useWatch({ control, name: ['track_stock', 'currency', 'default_price', 'initial_stock', 'product_type'] });
-  const byParts = made && type === 'physical';
+  const toOrder = custom && type === 'physical';
+  const byParts = made && !toOrder && type === 'physical';
   /** It has a stock of its own. */
-  const track = ticked && !byParts;
+  const track = ticked && !byParts && !toOrder;
   const pieces = variants.length ? variants.reduce((sum, v) => sum + (v.initial_stock ?? 0), 0) : opening;
   const used = useMaterialsUsed(Number.isNaN(pieces) ? '' : String(pieces));
   const [tried, setTried] = useState(false);
@@ -72,7 +79,7 @@ const ProductForm = ({ product, settings, onSaved, onCancel }: { product?: Produ
   const chosen = JSON.stringify([used.list, made, parts]);
   const shown = { ...(tried ? usedProblems : {}), ...(refused.list === chosen ? refused.fields : {}) };
   const save = useSave(({ initial_stock, low_stock_threshold, ...v }: Values) => {
-    const body = { ...v, track_stock: track, parts: byParts ? partsBody(parts) : [], images: images.map((i) => i.id) };
+    const body = { ...v, default_price: Number.isNaN(v.default_price) ? 0 : v.default_price, track_stock: track, made_to_order: toOrder, parts: byParts ? partsBody(parts) : [], images: images.map((i) => i.id) };
     if (product) return send<Product>('patch', `/products/${product._id}`, { ...body, ...(product.has_variants || Number.isNaN(low_stock_threshold) ? {} : { low_stock_threshold }) });
     return send<Product>('post', '/products', { ...body, ...(Number.isNaN(low_stock_threshold) ? {} : { low_stock_threshold }), initial_stock: variants.length || !track ? 0 : initial_stock, variants, ...(deducting ? used.body() : {}) });
   }, { success: product ? 'Product updated' : 'Product added', inlineError: true, onDone: onSaved });
@@ -106,9 +113,9 @@ const ProductForm = ({ product, settings, onSaved, onCancel }: { product?: Produ
             <Field label="Category" error={errors.category?.message} hint={<button type="button" className="underline" onClick={() => setAddCategory(true)}>Create a category</button>}>
               {(a) => <Select key={categories?.length} {...a} {...register('category')}><option value="">Choose…</option>{categories?.filter((c) => c.is_active || c._id === product?.category).map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</Select>}
             </Field>
-            <Field label="Default selling price" error={errors.default_price?.message} hint="It can be changed on every order. Enter 0 if there is no fixed price.">{(a) => <Input type="number" inputMode="decimal" step="any" min={0} {...a} {...register('default_price', number)} />}</Field>
+            <Field label={toOrder ? 'Usual price' : 'Default selling price'} optional={toOrder} error={errors.default_price?.message} hint={toOrder ? 'Leave it empty to enter the price on each order.' : 'It can be changed on every order. Enter 0 if there is no fixed price.'}>{(a) => <Input type="number" inputMode="decimal" step="any" min={0} {...a} {...register('default_price', number)} />}</Field>
             <Field label="Currency" error={errors.currency?.message}>{(a) => <Select {...a} {...register('currency')}>{[...new Set([...settings.currencies, currency])].map((c) => <option key={c}>{c}</option>)}</Select>}</Field>
-            <Field label="Product type" error={errors.product_type?.message}>{(a) => <Select {...a} {...register('product_type', { onChange: (e) => { if (!product) { setValue('track_stock', e.target.value === 'physical'); setTracked(e.target.value === 'physical'); } } })}>{Object.entries(PRODUCT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
+            <Field label="Product type" error={errors.product_type?.message}>{(a) => <Select {...a} {...register('product_type', { onChange: (e) => { if (!product) { setValue('track_stock', e.target.value === 'physical'); setTracked(e.target.value === 'physical'); } if (e.target.value !== 'physical') setCustom(false); } })}>{Object.entries(PRODUCT_TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
             <Field label="Description" optional error={errors.description?.message} className="sm:col-span-2">{(a) => <Textarea {...a} {...register('description')} />}</Field>
           </div>
           <Checkbox className="mt-2" label="Active" hint="Inactive products cannot be added to orders." {...register('is_active')} />
@@ -116,8 +123,10 @@ const ProductForm = ({ product, settings, onSaved, onCancel }: { product?: Produ
         </Card>
         <Card title={<>Images <span className="text-sm font-normal text-muted">(optional)</span></>}><FileUpload purpose="product" max={8} files={images} onChange={setImages} label="Add images" /></Card>
         <Card title="Stock">
-          {type === 'physical' && <Parts product={product} on={made} rows={parts} errors={shown} onToggle={(on) => { setMade(on); if (!on) { setValue('track_stock', true); setTracked(true); } }} onChange={setParts} />}
-          {!byParts && <Checkbox className={type === 'physical' ? 'mt-2' : undefined} label="Track stock" hint="Switch this off for digital products and services." {...register('track_stock', { onChange: (e) => setTracked(e.target.checked) })} />}
+          {type === 'physical' && <Checkbox label="Custom product, made for each order" hint="For example, a custom stand. There is no stock to count. The price and what to make are entered on each order." checked={custom}
+            onChange={(e) => { const on = e.target.checked; setCustom(on); if (on) { setMade(false); form.clearErrors('default_price'); } else if (!made) { setValue('track_stock', true); setTracked(true); } }} />}
+          {type === 'physical' && !toOrder && <Parts product={product} on={made} rows={parts} errors={shown} onToggle={(on) => { setMade(on); if (!on) { setValue('track_stock', true); setTracked(true); } }} onChange={setParts} />}
+          {!byParts && !toOrder && <Checkbox className={type === 'physical' ? 'mt-2' : undefined} label="Track stock" hint="Switch this off for digital products and services." {...register('track_stock', { onChange: (e) => setTracked(e.target.checked) })} />}
           {track && simple && (
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
               <Field label="Low-stock limit" hint="You are alerted at this number or below." error={errors.low_stock_threshold?.message}>{(a) => <Input type="number" inputMode="numeric" min={0} {...a} {...register('low_stock_threshold', number)} />}</Field>
@@ -128,7 +137,7 @@ const ProductForm = ({ product, settings, onSaved, onCancel }: { product?: Produ
         </Card>
         {!product && (
           <Card title="Variants" action={<Button variant="secondary" size="sm" onClick={() => setEditing('new')}><Plus className="size-4" />Add variant</Button>}>
-            {!variants.length ? <p className="text-muted">Add variants if this product comes in different colours, sizes or materials. Each one has its own SKU and stock.</p> : (
+            {!variants.length ? <p className="text-muted">Add variants if this product comes in different colours, sizes or materials. Each one has its own SKU{toOrder ? '' : ' and stock'}.</p> : (
               <ul className="divide-y divide-line">{variants.map((v, i) => <li key={`${i}-${v.sku}`} className="flex items-center gap-2 py-2.5 first:pt-0 last:pb-0"><span className="min-w-0 flex-1"><span className="font-medium">{v.attributes.map((x) => x.value).join(' / ')}</span><span className="block text-sm text-muted">{v.sku || 'Automatic SKU'} · {money(v.price ?? (Number.isNaN(price) ? 0 : price), currency)}{track && ` · ${v.initial_stock} in stock`}</span>{variantProblems[i] && <Problem>{variantProblems[i]}</Problem>}</span><IconButton label={`Edit variant ${i + 1}`} onClick={() => setEditing(i)}><Pencil /></IconButton><IconButton label={`Remove variant ${i + 1}`} onClick={() => { setVariants(variants.filter((_, n) => n !== i)); setVariantProblems({}); }}><Trash2 /></IconButton></li>)}</ul>
             )}
           </Card>
@@ -171,6 +180,7 @@ export const ProductPage = () => {
     <>
       <PageHeader back={{ to: '/products', label: 'Products' }} title={p.name} text={<><span className="num">{p.sku}</span> in {p.category_name}</>}>
         <Favourite product={p} />
+        {p.made_to_order && <CustomMark />}
         {!p.is_active && <Badge>Inactive</Badge>}
         {manage && <><Button variant="secondary" onClick={() => setRemoving('product')}><Trash2 className="size-4" />Delete</Button><Button onClick={() => setEdit(true)}><Pencil className="size-4" />Edit</Button></>}
       </PageHeader>
@@ -182,7 +192,7 @@ export const ProductPage = () => {
                 <div className="min-w-40 flex-1 max-sm:basis-3/5"><p className="font-medium">{v.is_default ? 'This product' : v.name}</p><p className="num text-sm text-muted">{v.sku}</p></div>
                 {!v.is_active && <Badge>Inactive</Badge>}
                 <span className="num">{v.price ? money(v.price, p.currency) : 'Set per order'}</span>
-                {p.track_stock ? <span className="num sm:min-w-24 sm:text-right"><strong className={v.low ? 'text-warn' : ''}>{v.stock} in stock</strong><span className="block text-sm text-muted">Limit {v.low_stock_threshold}{v.low && ', low'}</span></span> : <span className="num text-muted">{p.can_make !== null ? `${p.can_make} can be made` : 'Not tracked'}</span>}
+                {p.track_stock ? <span className="num sm:min-w-24 sm:text-right"><strong className={v.low ? 'text-warn' : ''}>{v.stock} in stock</strong><span className="block text-sm text-muted">Limit {v.low_stock_threshold}{v.low && ', low'}</span></span> : <span className="num text-muted">{p.can_make !== null ? `${p.can_make} can be made` : p.made_to_order ? 'Made to order' : 'Not tracked'}</span>}
                 <span className="flex max-sm:ml-auto">{adjust && <Button variant="secondary" size="sm" onClick={() => setStock(v)}><Boxes className="size-4" />Update stock</Button>}{manage && !v.is_default && <><IconButton label={`Edit ${v.name}`} onClick={() => setVariant(v)}><Pencil /></IconButton><IconButton label={`Delete ${v.name}`} onClick={() => setRemoving(v)}><Trash2 /></IconButton></>}</span>
               </li>
             ))}

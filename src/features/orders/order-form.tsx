@@ -2,7 +2,7 @@ import { Minus, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
-import { FileUpload } from '@/components/shared';
+import { CustomMark, FileUpload } from '@/components/shared';
 import { Button, Checkbox, controlClass, Field, IconButton, Input, Problem, Textarea } from '@/components/ui/controls';
 import { Skeleton } from '@/components/ui/feedback';
 import { availableOf } from '@/features/products/stock';
@@ -23,6 +23,8 @@ export const itemsShape = {
   currency: z.string(),
   items: z.array(z.object({
     line_id: z.string().optional(), variant: z.string(), product_name: z.string(), variant_name: z.string(), sku: z.string(), list_price: z.number().nullable(), stock: z.number().nullable(),
+    /** A custom product. Missing in orders that were kept before this existed. */
+    made_to_order: z.boolean().optional(),
     quantity: z.number({ error: 'Enter a quantity' }).int('Whole pieces only').min(1, 'At least 1').max(1_000_000, 'This number is too large'),
     unit_price: amount('Enter a price'),
     customisation: z.object({ required: z.boolean(), type: text, customer_text: text, logo_info: text, qr_url: text, instagram_url: text, google_review_url: text, design_instructions: text, reference_info: text, notes: text }).superRefine((c, ctx) => {
@@ -74,7 +76,7 @@ export const rememberSold = (variants: string[]) => {
 /** A new line of the order, with one piece. A price of 0 means there is no fixed one: the box stays empty until somebody types it. */
 export const newLine = (p: Product, v: Variant, currency: string): ItemsValues['items'][number] => {
   const same = p.currency === currency && v.price > 0;
-  return { variant: v._id, product_name: p.name, variant_name: v.name, sku: v.sku, list_price: same ? v.price : null, stock: availableOf(p, v), quantity: 1, unit_price: same ? v.price : NaN, customisation: { ...emptyCustomisation }, links: linksFor(p.name), files: [] };
+  return { variant: v._id, product_name: p.name, variant_name: v.name, sku: v.sku, list_price: same ? v.price : null, stock: availableOf(p, v), made_to_order: p.made_to_order, quantity: 1, unit_price: same ? v.price : NaN, customisation: { ...emptyCustomisation, required: p.made_to_order }, links: linksFor(p.name), files: [] };
 };
 
 const SHOWN = 8;
@@ -115,6 +117,7 @@ const ProductPicker = ({ currency, items, onPick }: { currency: string; items: {
                 <span className={cn('block leading-snug font-medium', count > 0 && 'pr-7')}>{p.is_favourite && <Star className="mr-1.5 mb-0.5 inline size-4 fill-ink" role="img" aria-label="Favourite" />}{p.name}{v.name && <span className="block text-sm font-normal text-muted">{v.name}</span>}</span>
                 <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm">
                   <span className={cn('num', p.currency === currency ? 'font-medium' : 'text-muted')}>{v.price ? money(v.price, p.currency) : 'Enter price'}</span>
+                  {p.made_to_order && <span className="font-medium text-craft">Custom</span>}
                   {left !== null && <span className={left > 0 ? 'text-muted' : 'font-medium text-warn'}>{left > 0 ? `${left} left` : 'No stock'}</span>}
                 </span>
                 {count > 0 && <span className="num absolute top-2 right-2 grid h-6 min-w-6 place-items-center rounded-full bg-ink px-1.5 text-[13px] font-bold text-oat"><span className="sr-only">In this order: </span>{count}</span>}
@@ -149,10 +152,10 @@ const ItemRow = ({ index, onRemove }: { index: number; onRemove: () => void }) =
   const lineTotal = money(major(minor(ok(item.unit_price), currency) * ok(item.quantity), currency), currency);
   return (
     <li className="py-4 last:pb-0">
-      <div className={cn('grid grid-cols-[1fr_auto] gap-x-3', wrong ? 'items-start' : 'items-center', 'gap-y-3 lg:grid-cols-[1fr_8.5rem_8.5rem_7.5rem_auto]')}>
-        <div className="min-w-0"><p className="leading-snug font-bold">{item.product_name}</p><p className="text-sm text-muted">{[item.variant_name, item.sku].filter(Boolean).join(' · ')}{item.stock !== null && item.stock < ok(item.quantity) && <span className="font-medium text-warn"> · only {item.stock} in stock</span>}</p></div>
-        <div className="flex items-center gap-1 lg:order-last"><p className="num font-bold sm:hidden">{lineTotal}</p><IconButton label={`Remove ${item.product_name}`} className="max-sm:-mr-2" onClick={onRemove}><Trash2 /></IconButton></div>
-        <div className={cn('col-span-full grid grid-cols-2 gap-3 sm:grid-cols-[8.5rem_1fr_auto] lg:contents', wrong ? 'items-start' : 'items-center')}>
+      <div className={cn('grid grid-cols-[1fr_auto] gap-x-3', wrong ? 'items-start' : 'items-center', 'gap-y-3 2xl:grid-cols-[1fr_8.5rem_8.5rem_7.5rem_auto]')}>
+        <div className="min-w-0"><p className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-snug font-bold">{item.product_name}{item.made_to_order && <CustomMark />}</p><p className="text-sm text-muted">{[item.variant_name, item.sku].filter(Boolean).join(' · ')}{item.stock !== null && item.stock < ok(item.quantity) && <span className="font-medium text-warn"> · only {item.stock} in stock</span>}</p></div>
+        <div className="flex items-center gap-1 2xl:order-last"><p className="num font-bold sm:hidden">{lineTotal}</p><IconButton label={`Remove ${item.product_name}`} className="max-sm:-mr-2" onClick={onRemove}><Trash2 /></IconButton></div>
+        <div className={cn('col-span-full grid grid-cols-2 gap-3 sm:grid-cols-[8.5rem_8.5rem_1fr] 2xl:contents', wrong ? 'items-start' : 'items-center')}>
           <div className="min-w-0"><div className="relative">
             <Input type="number" inputMode="numeric" min={1} className="num px-11 text-center md:px-10" aria-label={`Quantity of ${item.product_name}`} aria-invalid={e?.quantity ? true : undefined} {...register(`${path}.quantity`, number)} onFocus={(ev) => ev.target.select()} />
             <IconButton label="One less" className="absolute top-1/2 left-0.5 -translate-y-1/2" disabled={ok(item.quantity) <= 1} onClick={() => step(-1)}><Minus /></IconButton>
@@ -160,7 +163,7 @@ const ItemRow = ({ index, onRemove }: { index: number; onRemove: () => void }) =
           </div><Problem>{e?.quantity?.message}</Problem></div>
           <div className="min-w-0"><label className="relative block">
             <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-muted">{currency === 'INR' ? '₹' : currency}</span>
-            <Input type="number" inputMode="decimal" step="any" min={0} className={cn('num', currency === 'INR' ? 'pl-7' : 'pl-12')} aria-label={`Price of one ${item.product_name}`} aria-invalid={e?.unit_price ? true : undefined} {...register(`${path}.unit_price`, number)} onFocus={(ev) => ev.target.select()} />
+            <Input type="number" inputMode="decimal" step="any" min={0} className={cn('num', currency === 'INR' ? 'pl-7' : 'pl-12')} placeholder={item.made_to_order ? 'Price' : undefined} aria-label={`Price of one ${item.product_name}`} aria-invalid={e?.unit_price ? true : undefined} {...register(`${path}.unit_price`, number)} onFocus={(ev) => ev.target.select()} />
           </label><Problem>{e?.unit_price?.message}</Problem></div>
           <p className="num text-right font-bold max-sm:hidden">{lineTotal}</p>
         </div>
@@ -168,9 +171,10 @@ const ItemRow = ({ index, onRemove }: { index: number; onRemove: () => void }) =
       <Problem>{e?.variant?.message}</Problem>
       {item.list_price !== null && ok(item.unit_price) !== item.list_price && <p className="mt-1.5 text-sm text-muted">List price {money(item.list_price, currency)}</p>}
       <LinksEditor index={index} />
-      <Checkbox className="mt-1" label="Customise this product" {...register(`${path}.customisation.required`)} />
+      {!item.made_to_order && <Checkbox className="mt-1" label="Customise this product" {...register(`${path}.customisation.required`)} />}
       {custom && (
         <div className="mt-1 rounded-card bg-cream p-4">
+          {item.made_to_order && <p className="mb-3 font-bold">What to make</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             {fields.map((f) => (
               <Field key={f.key} label={f.label} className={f.kind === 'long' ? 'sm:col-span-2' : ''} error={e?.customisation?.[f.key]?.message}>

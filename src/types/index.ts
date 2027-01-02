@@ -39,6 +39,8 @@ export interface Product {
   product_type: 'physical' | 'digital' | 'service'; is_active: boolean; is_favourite: boolean; has_variants: boolean; track_stock: boolean; variants: Variant[]; total_stock: number; low_stock: boolean;
   /** Not empty = made while packing an order. `can_make` is then how many the parts are enough for, otherwise null. */
   parts: (Part & { stock: number })[]; can_make: number | null;
+  /** A custom product: no stock, made for each order and priced there. */
+  made_to_order: boolean;
 }
 
 export interface FileInfo { id: string; name: string; mime: string; bytes: number }
@@ -51,6 +53,8 @@ export interface ItemLink { type: 'instagram' | 'google' | 'whatsapp' | 'faceboo
 export interface OrderItem {
   _id: string; product: string; variant: string; product_name: string; variant_name: string; sku: string; track_stock: boolean; quantity: number;
   unit_price?: number; line_total?: number; customisation: Customisation; files: string[]; links?: ItemLink[];
+  /** A custom product, so it is always customised. */
+  made_to_order?: boolean;
   /** What was deducted for one piece instead of the product itself. Empty until the order is packed. */
   parts?: Part[];
   /** Pieces in the parcel, and whether the rest is out of stock. Missing on orders from before this existed. */
